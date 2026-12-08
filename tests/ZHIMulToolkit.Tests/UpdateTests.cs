@@ -62,4 +62,46 @@ public sealed class UpdateTests
         Assert.True(await Sha256Checksum.VerifyFileAsync(path, valid));
         Assert.False(await Sha256Checksum.VerifyFileAsync(path, new string('0', 64)));
     }
+
+    [Fact]
+    public void SignedManifestVerifierAcceptsValidRsaSha256Signature()
+    {
+        using var key = RSA.Create(2048);
+        var manifestBytes = Encoding.UTF8.GetBytes("""
+            {
+              "Version": "0.2.0",
+              "TagName": "v0.2.0",
+              "AssetName": "ZHIMulToolkit.exe",
+              "Sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+            }
+            """);
+        var signature = key.SignData(manifestBytes, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var verifier = new SignedUpdateManifestVerifier(key.ExportSubjectPublicKeyInfoPem());
+
+        var manifest = verifier.Verify(manifestBytes, Encoding.UTF8.GetBytes(Convert.ToBase64String(signature) + "\n"));
+
+        Assert.Equal("0.2.0", manifest.Version);
+        Assert.Equal("v0.2.0", manifest.TagName);
+        Assert.Equal("ZHIMulToolkit.exe", manifest.AssetName);
+    }
+
+    [Fact]
+    public void SignedManifestVerifierRejectsChangedManifest()
+    {
+        using var key = RSA.Create(2048);
+        var manifestBytes = Encoding.UTF8.GetBytes("""
+            {
+              "Version": "0.2.0",
+              "TagName": "v0.2.0",
+              "AssetName": "ZHIMulToolkit.exe",
+              "Sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+            }
+            """);
+        var signature = key.SignData(manifestBytes, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        manifestBytes[15] ^= 1;
+        var verifier = new SignedUpdateManifestVerifier(key.ExportSubjectPublicKeyInfoPem());
+
+        Assert.Throws<InvalidDataException>(() =>
+            verifier.Verify(manifestBytes, Encoding.UTF8.GetBytes(Convert.ToBase64String(signature))));
+    }
 }

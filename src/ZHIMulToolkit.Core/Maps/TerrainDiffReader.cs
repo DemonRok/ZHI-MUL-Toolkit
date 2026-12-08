@@ -10,7 +10,7 @@ public sealed class TerrainDiffReader : IDisposable
     private readonly TerrainDiffEntry[] _entries;
     private readonly object _readLock = new();
 
-    public TerrainDiffReader(string dataPath, string lookupPath, long? baseBlockCount = null)
+    public TerrainDiffReader(string dataPath, string lookupPath, long? baseBlockCount = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dataPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(lookupPath);
@@ -36,12 +36,15 @@ public sealed class TerrainDiffReader : IDisposable
                 throw new InvalidDataException($"Terrain DIF contains {patchCount} blocks but its lookup contains {lookupCount} identifiers.");
             }
 
-            var bytes = File.ReadAllBytes(lookupPath);
+            using var lookupStream = new FileStream(lookupPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.SequentialScan);
             _entries = new TerrainDiffEntry[lookupCount];
             var seen = new HashSet<uint>();
+            Span<byte> idBytes = stackalloc byte[sizeof(uint)];
             for (var ordinal = 0; ordinal < lookupCount; ordinal++)
             {
-                var blockIndex = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(ordinal * sizeof(uint), sizeof(uint)));
+                cancellationToken.ThrowIfCancellationRequested();
+                lookupStream.ReadExactly(idBytes);
+                var blockIndex = BinaryPrimitives.ReadUInt32LittleEndian(idBytes);
                 if (baseBlockCount is not null && blockIndex >= baseBlockCount.Value)
                 {
                     throw new InvalidDataException($"Terrain DIF references block {blockIndex}, outside the base map.");
@@ -66,6 +69,11 @@ public sealed class TerrainDiffReader : IDisposable
 
     public TerrainMapBlock ReadPatchBlock(int patchOrdinal)
     {
+        return TerrainBlockParser.Parse(ReadPatchRawBlock(patchOrdinal));
+    }
+
+    public byte[] ReadPatchRawBlock(int patchOrdinal)
+    {
         if ((uint)patchOrdinal >= (uint)_entries.Length)
         {
             throw new ArgumentOutOfRangeException(nameof(patchOrdinal));
@@ -84,7 +92,7 @@ public sealed class TerrainDiffReader : IDisposable
             throw new EndOfStreamException("The terrain DIF block was truncated while it was being read.");
         }
 
-        return TerrainBlockParser.Parse(bytes);
+        return bytes;
     }
 
     public void Dispose() => _dataStream.Dispose();

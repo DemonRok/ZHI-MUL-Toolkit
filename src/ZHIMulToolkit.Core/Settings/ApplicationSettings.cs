@@ -12,5 +12,14 @@ public sealed class ApplicationSettings
 
     public int? SelectedMapId { get; set; }
 
+    public Dictionary<int, SavedMapSize> MapSizes { get; set; } = [];
+
     public bool CheckForUpdatesAtStartup { get; set; } = true;
+}
+
+public sealed class SavedMapSize
+{
+    public int WidthTiles { get; set; }
+
+    public int HeightTiles { get; set; }
 }

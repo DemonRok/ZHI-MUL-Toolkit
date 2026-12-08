@@ -33,7 +33,8 @@ public sealed class GitHubReleaseClient : IDisposable
 
         using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{repository}/releases/latest");
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
-        request.Headers.UserAgent.ParseAdd("ZHIMulToolkit/0.1.0");
+        var clientVersion = typeof(GitHubReleaseClient).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+        request.Headers.UserAgent.ParseAdd($"ZHIMulToolkit/{clientVersion}");
         request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
 
         using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
@@ -54,6 +55,32 @@ public sealed class GitHubReleaseClient : IDisposable
             .ToArray();
 
         return new GitHubRelease(release.TagName, releaseUri, release.Draft, release.Prerelease, assets);
+    }
+
+    public async Task<byte[]> DownloadAssetAsync(Uri downloadUri, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(downloadUri);
+        if (downloadUri.Scheme != Uri.UriSchemeHttps)
+        {
+            throw new InvalidDataException("Release assets must use HTTPS.");
+        }
+
+        using var response = await _httpClient.GetAsync(downloadUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+
+        if (response.Content.Headers.ContentLength is > 64 * 1024)
+        {
+            throw new InvalidDataException("A release metadata asset is too large.");
+        }
+
+        var content = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        if (content.Length > 64 * 1024)
+        {
+            throw new InvalidDataException("A release metadata asset is too large.");
+        }
+
+        return content;
     }
 
     public static bool IsRepositoryName(string? repository)

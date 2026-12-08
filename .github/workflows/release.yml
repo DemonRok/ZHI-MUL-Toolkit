@@ -58,11 +58,18 @@ jobs:
         run: dotnet test ZHIMulToolkit.slnx -c Release --no-build -m:1 -p:Version=${{ env.RELEASE_VERSION }}
       - name: Publish
         run: dotnet publish src/ZHIMulToolkit/ZHIMulToolkit.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:PublishTrimmed=false -p:Version=${{ env.RELEASE_VERSION }} -p:GitHubRepository=${{ github.repository }} -o artifacts/publish
+      - name: Sign release manifest
+        env:
+          UPDATE_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_SIGNING_PRIVATE_KEY }}
+        shell: bash
+        run: node .github/scripts/sign-release.mjs artifacts/publish/ZHIMulToolkit.exe artifacts/publish "${{ env.RELEASE_VERSION }}"
       - name: Verify and checksum release files
         shell: bash
         run: |
           test -f artifacts/publish/ZHIMulToolkit.exe
-          if find artifacts/publish -maxdepth 1 -type f ! -name 'ZHIMulToolkit.exe' -print -quit | grep -q .; then
+          test -f artifacts/publish/update-manifest.json
+          test -f artifacts/publish/update-manifest.sig
+          if find artifacts/publish -maxdepth 1 -type f ! -name 'ZHIMulToolkit.exe' ! -name 'update-manifest.json' ! -name 'update-manifest.sig' -print -quit | grep -q .; then
             echo "Unexpected sidecar file in single-file publish output."
             find artifacts/publish -maxdepth 1 -type f -print
             exit 1
@@ -73,4 +80,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
-        run: gh release create "${GITHUB_REF_NAME}" artifacts/publish/ZHIMulToolkit.exe artifacts/publish/SHA256SUMS.txt --title "${GITHUB_REF_NAME}" --generate-notes
+        run: gh release create "${GITHUB_REF_NAME}" artifacts/publish/ZHIMulToolkit.exe artifacts/publish/SHA256SUMS.txt artifacts/publish/update-manifest.json artifacts/publish/update-manifest.sig --title "${GITHUB_REF_NAME}" --generate-notes

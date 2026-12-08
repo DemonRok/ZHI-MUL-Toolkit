@@ -58,25 +58,31 @@ public sealed class TerrainMapReader : IDisposable
 
     public TerrainMapBlock ReadBlock(long blockIndex)
     {
+        var bytes = new byte[BlockSize];
+        ReadRawBlock(blockIndex, bytes);
+        return TerrainBlockParser.Parse(bytes);
+    }
+
+    public void ReadRawBlock(long blockIndex, Span<byte> destination)
+    {
         if ((ulong)blockIndex >= (ulong)BlockCount)
         {
             throw new ArgumentOutOfRangeException(nameof(blockIndex));
         }
-
-        var bytes = new byte[BlockSize];
+        if (destination.Length != BlockSize)
+            throw new ArgumentException("A terrain block buffer must contain exactly 196 bytes.", nameof(destination));
         var offset = checked(blockIndex * BlockSize);
-        int read;
-        lock (_readLock)
+        var totalRead = 0;
+        while (totalRead < destination.Length)
         {
-            read = RandomAccess.Read(_stream.SafeFileHandle, bytes, offset);
+            int read;
+            lock (_readLock)
+            {
+                read = RandomAccess.Read(_stream.SafeFileHandle, destination[totalRead..], offset + totalRead);
+            }
+            if (read == 0) throw new EndOfStreamException("The terrain block was truncated while it was being read.");
+            totalRead += read;
         }
-
-        if (read != BlockSize)
-        {
-            throw new EndOfStreamException("The terrain block was truncated while it was being read.");
-        }
-
-        return TerrainBlockParser.Parse(bytes);
     }
 
     public void Dispose() => _stream.Dispose();
