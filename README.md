@@ -19,7 +19,7 @@ ZHI MUL Toolkit is a Windows desktop application for comparing Ultima Online MUL
 
 ## Requirements
 
-- Windows 11 x64, or a Windows 10 Enterprise/LTSC version supported by .NET 10.
+- Windows 11 x64 or Windows 10 x64.
 - Microsoft .NET 10 Desktop Runtime (x64). The application is framework-dependent and does not bundle the runtime.
 - Download the runtime from [Microsoft .NET 10 downloads](https://dotnet.microsoft.com/download/dotnet/10.0).
 
